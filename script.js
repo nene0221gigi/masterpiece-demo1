@@ -25,9 +25,75 @@ $("postFeed").onclick=async e=>{let c=e.target.closest("[data-comments]"),d=e.ta
 async function openComments(id){if(!needDB())return;postId=id;let {data:p,error}=await db.from("posts").select("title,content").eq("id",id).single();if(error){toast(error.message);return}$("commentsPost").innerHTML=`<b>${esc(p.title)}</b><br>${esc(p.content)}`;$("commentsDialog").showModal();loadComments()}
 async function loadComments(){let {data,error}=await db.from("comments").select("author_name,content,created_at").eq("post_id",postId).order("created_at");$("commentsList").innerHTML=error?esc(error.message):data.length?data.map(c=>`<div class="comment"><b>${esc(c.author_name)}</b><p>${esc(c.content)}</p><small>${date(c.created_at)}</small></div>`).join():'<p class="soft">Одоогоор сэтгэгдэл алга. Эхнийхийг үлдээгээрэй.</p>'}
 $("commentForm").onsubmit=async e=>{e.preventDefault();if(!user){$("commentMessage").textContent="Сэтгэгдэл бичихийн тулд нэвтэрнэ үү.";return}let name=user.user_metadata?.display_name||user.email.split("@")[0];let {error}=await db.from("comments").insert({post_id:postId,user_id:user.id,author_name:name,content:$("commentText").value.trim()});if(error){$("commentMessage").textContent=error.message;return}$("commentText").value="";loadComments();loadPosts()};
-function renderBooks(){localStorage.setItem("nomyn-books",JSON.stringify(books));$("shelfTotal").textContent=books.length;$("shelfRead").textContent=books.filter(b=>b.status==="read").length;$("shelfWant").textContent=books.filter(b=>b.status==="want").length;$("shelfGrid").innerHTML=books.length?books.map(b=>`<article class="shelf-book"><div><small>${b.status==="read"?"УНШСАН":b.status==="reading"?"УНШИЖ БУЙ":"УНШИХ"}</small><h3>${esc(b.title)}</h3><p>${esc(b.author||"Зохиолч тодорхойгүй")}</p></div><button data-remove="${b.id}">Устгах ×</button></article>`).join():'<p class="empty">Номын тавиураа анхны номоороо эхлүүлээрэй. ♡</p>'}
-$("addBook").onclick=()=>$("bookDialog").showModal();$("bookForm").onsubmit=e=>{e.preventDefault();books.push({id:Date.now(),title:$("bookName").value.trim(),author:$("bookWriter").value.trim(),status:$("bookState").value});$("bookDialog").close();e.target.reset();renderBooks();toast("Ном нэмэгдлээ")};
-$("shelfGrid").onclick=e=>{let b=e.target.closest("[data-remove]");if(!b)return;books=books.filter(x=>String(x.id)!==b.dataset.remove);renderBooks()};
+
+function renderBooks(){
+  localStorage.setItem("nomyn-books",JSON.stringify(books));
+  $("shelfTotal").textContent=books.length;
+  $("shelfRead").textContent=books.filter(b=>b.status==="read").length;
+  $("shelfWant").textContent=books.filter(b=>b.status==="want").length;
+  $("shelfGrid").innerHTML=books.length?books.map(b=>`<article class="shelf-book">
+    ${b.cover?`<img class="cover" src="${b.cover}" alt="${esc(b.title)} номын зураг">`:`<div class="no-cover">♡ Ном</div>`}
+    <div class="book-info"><small>${b.status==="read"?"УНШСАН":b.status==="reading"?"УНШИЖ БУЙ":"УНШИХ"}</small>
+    <h3>${esc(b.title)}</h3><p>${esc(b.author||"Зохиолч тодорхойгүй")}</p>
+    ${b.rating?`<div class="stars">${"★".repeat(b.rating)}${"☆".repeat(5-b.rating)}</div>`:""}
+    ${b.review?`<p class="review">${esc(b.review)}</p>`:`<p class="review">Сэтгэгдэл хараахан бичээгүй байна.</p>`}</div>
+    <div class="book-tools"><button data-edit="${b.id}">✎ Засах / сэтгэгдэл</button><button data-remove="${b.id}">Устгах ×</button></div>
+  </article>`).join():'<p class="empty">Номын тавиураа анхны номоороо эхлүүлээрэй. ♡</p>';
+}
+function compressImage(file){
+  return new Promise((resolve,reject)=>{
+    if(!file){resolve("");return}
+    if(!file.type.startsWith("image/")){reject(new Error("Зургийн файл сонгоно уу."));return}
+    const reader=new FileReader();
+    reader.onerror=()=>reject(new Error("Зургийг уншиж чадсангүй."));
+    reader.onload=()=>{
+      const img=new Image();
+      img.onerror=()=>reject(new Error("Зургийг нээж чадсангүй."));
+      img.onload=()=>{
+        const max=700,scale=Math.min(1,max/Math.max(img.width,img.height));
+        const canvas=document.createElement("canvas");
+        canvas.width=Math.round(img.width*scale);canvas.height=Math.round(img.height*scale);
+        canvas.getContext("2d").drawImage(img,0,0,canvas.width,canvas.height);
+        resolve(canvas.toDataURL("image/jpeg",.78));
+      };
+      img.src=reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+let editingBookId=null;
+function openBookEditor(book=null){
+  editingBookId=book?.id??null;
+  $("bookForm").reset();
+  $("bookName").value=book?.title||"";
+  $("bookWriter").value=book?.author||"";
+  $("bookState").value=book?.status||"want";
+  $("bookRating").value=String(book?.rating||0);
+  $("bookReview").value=book?.review||"";
+  $("bookDialog").querySelector("h2").textContent=book?"Номын тэмдэглэл засах":"Ном нэмэх";
+  $("bookForm").querySelector("button.full").textContent=book?"Хадгалах":"Тавиурт нэмэх";
+  $("bookDialog").showModal();
+}
+$("addBook").onclick=()=>openBookEditor();
+$("bookForm").onsubmit=async e=>{
+  e.preventDefault();
+  const file=$("bookCover").files[0];
+  let cover="";
+  try{cover=file?await compressImage(file):(editingBookId?(books.find(b=>b.id===editingBookId)?.cover||""):"")}
+  catch(err){toast(err.message);return}
+  const data={title:$("bookName").value.trim(),author:$("bookWriter").value.trim(),status:$("bookState").value,rating:+$("bookRating").value,review:$("bookReview").value.trim()};
+  if(editingBookId){
+    books=books.map(b=>b.id===editingBookId?{...b,...data,cover}:b);
+  }else{
+    books.unshift({id:Date.now(),...data,cover});
+  }
+  $("bookDialog").close();e.target.reset();renderBooks();toast(editingBookId?"Тэмдэглэл шинэчлэгдлээ":"Ном нэмэгдлээ");editingBookId=null;
+};
+$("shelfGrid").onclick=e=>{
+  let remove=e.target.closest("[data-remove]"),edit=e.target.closest("[data-edit]");
+  if(remove){books=books.filter(x=>String(x.id)!==remove.dataset.remove);renderBooks();toast("Ном устлаа")}
+  if(edit){let book=books.find(x=>String(x.id)===edit.dataset.edit);if(book)openBookEditor(book)}
+};
 document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
 $("mobileMenu").onclick=()=>document.querySelector("nav").classList.toggle("open");document.querySelectorAll("nav a").forEach(a=>a.onclick=()=>document.querySelector("nav").classList.remove("open"));
 authMode("login");renderBooks();initAuth().then(loadPosts);
