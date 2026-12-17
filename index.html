@@ -86,6 +86,19 @@
         </div>
       </div>
     </section>
+    <section class="section" id="exchange">
+      <p class="eyebrow">04. ҮНЭЛГЭЭ БА СОЛИЛЦОО</p>
+      <h2>Оноо өгч, ном солилцох</h2>
+      <p class="intro compact">Уншсан номдоо од дарж оноо өг. Солилцоход бэлэн номоо тавиур дээрээс тэмдэглээд, жагсаалтаа найзууддаа илгээ.</p>
+      <div class="exchange-grid">
+        <div><h3>Миний шилдэг үнэлгээ</h3><div id="topList" class="mini-list"></div></div>
+        <div><h3>Солилцоход бэлэн</h3>
+          <input id="contactInput" placeholder="Холбоо барих (утас, Facebook, имэйл)">
+          <div id="swapList" class="mini-list"></div>
+          <button class="primary-btn" id="shareSwap">Жагсаалт хуулах</button>
+        </div>
+      </div>
+    </section>
   </main>
 
   <footer>Номын өргөө · Уншсан хуудас бүр нэгэн шинэ ертөнц</footer>
@@ -97,10 +110,14 @@
       <label for="bookTitle">Номын нэр *</label><input id="bookTitle" required placeholder="Номын нэр">
       <label for="bookAuthor">Зохиолч</label><input id="bookAuthor" placeholder="Зохиолчийн нэр">
       <label for="bookCategory">Төрөл</label><input id="bookCategory" placeholder="Жишээ нь: Монгол уран зохиол">
+      <label for="bookSummary">Юуны тухай ном вэ?</label><textarea id="bookSummary" rows="3" placeholder="Номд юу гардаг, гол сэдэв, санаа..."></textarea>
+      <label for="bookCover">Номын зураг (хавтас)</label><input id="bookCover" type="file" accept="image/*"><small id="coverHint" class="hint"></small>
       <label for="bookPages">Хуудасны тоо</label><input id="bookPages" type="number" min="0" placeholder="0">
       <label for="bookStatus">Төлөв</label>
       <select id="bookStatus"><option value="want">Унших</option><option value="reading">Уншиж буй</option><option value="finished">Уншиж дууссан</option></select>
       <label for="bookRating">Үнэлгээ (1–5)</label><select id="bookRating"><option value="0">Үнэлээгүй</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option></select>
+      <label for="bookReview">Миний сэтгэгдэл</label><textarea id="bookReview" rows="3" placeholder="Яагаад ийм оноо өгсөн бэ?"></textarea>
+      <label class="check"><input type="checkbox" id="bookSwap"> Энэ номоо солилцоход бэлэн</label>
       <div class="dialog-actions"><button type="button" class="secondary-btn" id="cancelBook">Болих</button><button type="submit" class="primary-btn">Хадгалах</button></div>
     </form>
   </dialog>

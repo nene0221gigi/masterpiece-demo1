@@ -64,3 +64,23 @@ dialog::backdrop{background:#24121c88}
 .close-btn{font-size:28px;border:0;background:none;cursor:pointer;color:var(--muted)}
 .dialog-actions{display:flex;justify-content:flex-end;gap:10px;margin-top:22px}
 @media(max-width:680px){main{padding:0 21px}.section{padding:55px 0}.hero{padding-top:65px}.reading-image{height:250px}.stats{grid-template-columns:repeat(2,1fr);gap:26px 16px}.stats strong{font-size:34px}.book-grid{grid-template-columns:1fr}.intro{font-size:16px}.topbar{height:72px;padding:0 18px}.primary-btn,.secondary-btn{padding:11px 13px}.goal-card{padding:22px}.goal-heading{align-items:flex-start}}
+
+/* --- cover, summary, exchange --- */
+.book-card{flex-direction:row;gap:18px}
+.book-body{flex:1;min-width:0;display:flex;flex-direction:column;gap:10px}
+.cover{width:96px;height:140px;object-fit:cover;border-radius:6px;flex-shrink:0;box-shadow:0 4px 12px rgba(50,27,37,.18)}
+.cover-ph{display:flex;align-items:center;justify-content:center;font-family:"Playfair Display",serif;font-size:42px;color:#fff;background:linear-gradient(160deg,hsl(var(--h) 45% 48%),hsl(calc(var(--h) + 40) 40% 30%))}
+.thumb{width:44px;height:64px;font-size:22px;border-radius:4px;object-fit:cover;flex-shrink:0;box-shadow:none}
+.summary{margin:0;font-size:15px;line-height:1.7;color:#654d57}
+.star{background:none;border:0;padding:0 1px;font-size:20px;color:#d9c3cc;cursor:pointer}
+.star.on{color:var(--gold)}
+.hint{color:var(--muted);display:block;margin-top:4px}
+.check{display:flex;gap:8px;align-items:center;margin-top:14px}
+.exchange-grid{display:grid;grid-template-columns:1fr 1fr;gap:34px;margin-top:30px}
+.exchange-grid h3{font-size:24px;margin-top:0}
+.exchange-grid input{width:100%;padding:11px;border:1px solid var(--line);border-radius:8px;background:#fff9fb;margin-bottom:12px}
+.mini-list{display:flex;flex-direction:column;gap:12px;margin-bottom:16px}
+.mini{display:flex;gap:14px;align-items:center;background:#fff9fb;border:1px solid var(--line);border-radius:10px;padding:12px}
+.mini small{display:block;color:var(--muted);line-height:1.5}
+#bookDialog textarea,#bookDialog input[type=file]{width:100%}
+@media(max-width:680px){.exchange-grid{grid-template-columns:1fr}.cover{width:78px;height:114px}}

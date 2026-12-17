@@ -2,9 +2,9 @@ const STORAGE_KEY = "nomyn-urguu-data-v1";
 const defaultData = {
   goal: 24,
   books: [
-    {id:"sample-1",title:"Тунгалаг Тамир",author:"Чадраабалын Лодойдамба",category:"Монгол уран зохиол",pages:620,status:"finished",rating:5},
-    {id:"sample-2",title:"Пиранези",author:"Сюзанна Кларк",category:"Уран сэтгэмж",pages:272,status:"reading",rating:0},
-    {id:"sample-3",title:"Нууц түүх",author:"Донна Тартт",category:"Сэтгэл зүйн роман",pages:0,status:"want",rating:0}
+    {id:"sample-1",title:"Тунгалаг Тамир",author:"Чадраабалын Лодойдамба",category:"Монгол уран зохиол",pages:620,status:"finished",rating:5,summary:"Чингис хааны үеийн Монголын түүхийг өгүүлсэн түүхэн роман.",swap:false},
+    {id:"sample-2",title:"Пиранези",author:"Сюзанна Кларк",category:"Уран сэтгэмж",pages:272,status:"reading",rating:0,summary:"Төгсгөлгүй танхимтай нууцлаг ордонд амьдардаг эрийн тухай уран сэтгэмжийн зохиол."},
+    {id:"sample-3",title:"Нууц түүх",author:"Донна Тартт",category:"Сэтгэл зүйн роман",pages:0,status:"want",rating:0,summary:"Сонгодог хэлний ангийн оюутнуудын нууц, гэмт хэргийн тухай."}
   ],
   notes: []
 };
@@ -12,6 +12,11 @@ let data;
 try { data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || structuredClone(defaultData); }
 catch { data = structuredClone(defaultData); }
 let activeFilter = "all";
+let pendingCover = null;
+const coverHtml = (b, cls="cover") => b.cover
+  ? `<img class="${cls}" src="${b.cover}" alt="${escapeHtml(b.title)}">`
+  : `<div class="${cls} cover-ph" style="--h:${[...b.title].reduce((s,c)=>s+c.charCodeAt(0),0)%360}">${escapeHtml(b.title.slice(0,1))}</div>`;
+const rateStars = b => [1,2,3,4,5].map(n => `<button class="star ${n<=b.rating?"on":""}" data-rate="${n}" data-id="${b.id}" aria-label="${n} од">★</button>`).join("");
 
 const $ = (id) => document.getElementById(id);
 const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
@@ -26,21 +31,33 @@ function render() {
   });
   $("bookGrid").innerHTML = filtered.map(book => `
     <article class="book-card">
-      <div class="book-meta">${escapeHtml(book.category || "Ном")} · ${statusText(book.status)} · ${Number(book.pages)||0} хуудас</div>
+      ${coverHtml(book)}
+      <div class="book-body">
+      <div class="book-meta">${escapeHtml(book.category || "Ном")} · ${statusText(book.status)} · ${Number(book.pages)||0} хуудас${book.swap ? " · ⇄ Солилцоно" : ""}</div>
       <h3>${escapeHtml(book.title)}</h3>
       <div class="book-author">${escapeHtml(book.author || "Зохиолч тодорхойгүй")}</div>
+      ${book.summary ? `<p class="summary">${escapeHtml(book.summary)}</p>` : ""}
       <div class="book-bottom">
-        <span class="stars">${book.rating ? "★".repeat(Number(book.rating)) + "☆".repeat(5-Number(book.rating)) : "Үнэлээгүй"}</span>
+        <span class="stars">${rateStars(book)}</span>
         <div class="book-actions">
           <button class="small-btn" data-action="edit" data-id="${book.id}">Засах</button>
           <button class="small-btn" data-action="delete" data-id="${book.id}">Устгах</button>
         </div>
-      </div>
+      </div></div>
     </article>`).join("");
   $("emptyMessage").hidden = filtered.length > 0;
   $("journalBook").innerHTML = '<option value="">Ном сонгоно уу</option>' + data.books.map(b => `<option value="${b.id}">${escapeHtml(b.title)}</option>`).join("");
   renderNotes();
   renderStats();
+  renderExchange();
+}
+
+function renderExchange() {
+  const top = data.books.filter(b => b.rating > 0).sort((a,b) => b.rating - a.rating);
+  $("topList").innerHTML = top.length ? top.map(b => `<div class="mini">${coverHtml(b,"thumb")}<div><b>${escapeHtml(b.title)}</b><div class="stars">${rateStars(b)}</div>${b.review ? `<small>${escapeHtml(b.review)}</small>` : ""}</div></div>`).join("") : '<p class="empty-message" style="display:block">Одоохондоо оноо өгсөн ном алга.</p>';
+  const swaps = data.books.filter(b => b.swap);
+  $("swapList").innerHTML = swaps.length ? swaps.map(b => `<div class="mini">${coverHtml(b,"thumb")}<div><b>${escapeHtml(b.title)}</b><small>${escapeHtml(b.author || "")}</small></div></div>`).join("") : '<p class="empty-message" style="display:block">“Засах” дээр дарж номоо солилцоход бэлэн гэж тэмдэглээрэй.</p>';
+  if (document.activeElement !== $("contactInput")) $("contactInput").value = data.contact || "";
 }
 
 function renderStats() {
@@ -85,10 +102,42 @@ function openBookDialog(book = null) {
   $("bookPages").value = book?.pages || "";
   $("bookStatus").value = book?.status || "want";
   $("bookRating").value = String(book?.rating || 0);
+  $("bookSummary").value = book?.summary || "";
+  $("bookReview").value = book?.review || "";
+  $("bookSwap").checked = !!book?.swap;
+  pendingCover = book?.cover || null;
+  $("coverHint").textContent = book?.cover ? "Одоогийн зураг хадгалагдсан. Шинийг сонговол солигдоно." : "";
   $("bookDialog").showModal();
 }
 
 $("addBookTop").addEventListener("click", () => openBookDialog());
+$("bookCover").addEventListener("change", event => {
+  const file = event.target.files[0];
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const scale = Math.min(1, 360 / img.width), c = document.createElement("canvas");
+    c.width = img.width * scale; c.height = img.height * scale;
+    c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    pendingCover = c.toDataURL("image/jpeg", 0.8);
+    $("coverHint").textContent = "Зураг бэлэн боллоо ✓";
+    URL.revokeObjectURL(img.src);
+  };
+  img.src = URL.createObjectURL(file);
+});
+document.addEventListener("click", event => {
+  const s = event.target.closest("[data-rate]");
+  if (!s) return;
+  const book = data.books.find(b => b.id === s.dataset.id);
+  if (book) { book.rating = Number(s.dataset.rate); save(); render(); }
+});
+$("contactInput").addEventListener("input", e => { data.contact = e.target.value; save(); });
+$("shareSwap").addEventListener("click", async () => {
+  const list = data.books.filter(b => b.swap).map(b => `• ${b.title}${b.author ? " — " + b.author : ""}`).join("\n");
+  const text = `Миний солилцох номнууд:\n${list || "(одоохондоо алга)"}\n${data.contact ? "Холбоо барих: " + data.contact : ""}`;
+  try { await navigator.clipboard.writeText(text); alert("Жагсаалт хуулагдлаа. Найзууддаа илгээгээрэй!"); }
+  catch { prompt("Энийг хуулж аваарай:", text); }
+});
 $("cancelBook").addEventListener("click", () => $("bookDialog").close());
 $("bookForm").addEventListener("submit", event => {
   event.preventDefault();
@@ -96,7 +145,8 @@ $("bookForm").addEventListener("submit", event => {
   const book = {
     id, title:$("bookTitle").value.trim(), author:$("bookAuthor").value.trim(),
     category:$("bookCategory").value.trim(), pages:Math.max(0,Number($("bookPages").value)||0),
-    status:$("bookStatus").value, rating:Number($("bookRating").value)
+    status:$("bookStatus").value, rating:Number($("bookRating").value),
+    summary:$("bookSummary").value.trim(), review:$("bookReview").value.trim(), swap:$("bookSwap").checked, cover:pendingCover
   };
   const index = data.books.findIndex(b => b.id === id);
   if (index >= 0) data.books[index] = book; else data.books.push(book);
