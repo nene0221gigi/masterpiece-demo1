@@ -1,158 +1,33 @@
-const STORAGE_KEY = "nomyn-urguu-data-v1";
-const defaultData = {
-  goal: 24,
-  books: [
-    {id:"sample-1",title:"Тунгалаг Тамир",author:"Чадраабалын Лодойдамба",category:"Монгол уран зохиол",pages:620,status:"finished",rating:5},
-    {id:"sample-2",title:"Пиранези",author:"Сюзанна Кларк",category:"Уран сэтгэмж",pages:272,status:"reading",rating:0},
-    {id:"sample-3",title:"Нууц түүх",author:"Донна Тартт",category:"Сэтгэл зүйн роман",pages:0,status:"want",rating:0}
-  ],
-  notes: []
-};
-let data;
-try { data = JSON.parse(localStorage.getItem(STORAGE_KEY)) || structuredClone(defaultData); }
-catch { data = structuredClone(defaultData); }
-let activeFilter = "all";
-
-const $ = (id) => document.getElementById(id);
-const save = () => localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
-const statusText = (status) => ({finished:"Уншиж дууссан",reading:"Уншиж буй",want:"Унших"}[status] || "Унших");
-
-function render() {
-  const query = $("searchInput").value.trim().toLowerCase();
-  const filtered = data.books.filter(book => {
-    const matchesFilter = activeFilter === "all" || book.status === activeFilter;
-    const matchesQuery = `${book.title} ${book.author} ${book.category}`.toLowerCase().includes(query);
-    return matchesFilter && matchesQuery;
-  });
-  $("bookGrid").innerHTML = filtered.map(book => `
-    <article class="book-card">
-      <div class="book-meta">${escapeHtml(book.category || "Ном")} · ${statusText(book.status)} · ${Number(book.pages)||0} хуудас</div>
-      <h3>${escapeHtml(book.title)}</h3>
-      <div class="book-author">${escapeHtml(book.author || "Зохиолч тодорхойгүй")}</div>
-      <div class="book-bottom">
-        <span class="stars">${book.rating ? "★".repeat(Number(book.rating)) + "☆".repeat(5-Number(book.rating)) : "Үнэлээгүй"}</span>
-        <div class="book-actions">
-          <button class="small-btn" data-action="edit" data-id="${book.id}">Засах</button>
-          <button class="small-btn" data-action="delete" data-id="${book.id}">Устгах</button>
-        </div>
-      </div>
-    </article>`).join("");
-  $("emptyMessage").hidden = filtered.length > 0;
-  $("journalBook").innerHTML = '<option value="">Ном сонгоно уу</option>' + data.books.map(b => `<option value="${b.id}">${escapeHtml(b.title)}</option>`).join("");
-  renderNotes();
-  renderStats();
-}
-
-function renderStats() {
-  const finished = data.books.filter(b => b.status === "finished");
-  const pages = finished.reduce((sum,b) => sum + (Number(b.pages)||0),0);
-  const rated = data.books.filter(b => Number(b.rating)>0);
-  const avg = rated.length ? (rated.reduce((s,b)=>s+Number(b.rating),0)/rated.length).toFixed(1) : "—";
-  $("readCount").textContent = finished.length;
-  $("goalSmall").textContent = data.goal;
-  $("pageCount").textContent = pages.toLocaleString("en-US");
-  $("averageRating").textContent = avg;
-  $("noteCount").textContent = data.notes.length;
-  const percent = Math.min(100, Math.round(finished.length / Math.max(1,data.goal) * 100));
-  $("goalProgressText").textContent = `${finished.length} / ${data.goal} ном (${percent}%)`;
-  $("bookProgress").style.width = `${percent}%`;
-  $("pageProgressText").textContent = `${pages.toLocaleString("en-US")} хуудас`;
-  $("goalHint").textContent = finished.length >= data.goal ? "Баяр хүргэе! Та жилийн зорилгодоо хүрлээ." : `Жилийн зорилгодоо хүрэхэд дахин ${Math.max(0,data.goal-finished.length)} ном үлдлээ.`;
-}
-
-function renderNotes() {
-  $("notesList").innerHTML = data.notes.length ? data.notes.slice().reverse().map(note => `
-    <article class="note-card">
-      <div class="note-date">${escapeHtml(note.bookTitle)} · ${new Date(note.createdAt).toLocaleDateString("mn-MN")}</div>
-      <h3>${escapeHtml(note.title || "Хувийн тэмдэглэл")}</h3>
-      ${note.mood ? `<div class="book-author">${escapeHtml(note.mood)}</div>` : ""}
-      <p>${escapeHtml(note.text)}</p>
-      <button class="small-btn" data-note-delete="${note.id}">Устгах</button>
-    </article>`).join("") : '<p class="empty-message">Одоогоор тэмдэглэл алга байна.</p>';
-}
-
-function escapeHtml(value) {
-  return String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[char]));
-}
-
-function openBookDialog(book = null) {
-  $("bookForm").reset();
-  $("editBookId").value = book?.id || "";
-  $("dialogTitle").textContent = book ? "Ном засах" : "Шинэ ном нэмэх";
-  $("bookTitle").value = book?.title || "";
-  $("bookAuthor").value = book?.author || "";
-  $("bookCategory").value = book?.category || "";
-  $("bookPages").value = book?.pages || "";
-  $("bookStatus").value = book?.status || "want";
-  $("bookRating").value = String(book?.rating || 0);
-  $("bookDialog").showModal();
-}
-
-$("addBookTop").addEventListener("click", () => openBookDialog());
-$("cancelBook").addEventListener("click", () => $("bookDialog").close());
-$("bookForm").addEventListener("submit", event => {
-  event.preventDefault();
-  const id = $("editBookId").value || (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()));
-  const book = {
-    id, title:$("bookTitle").value.trim(), author:$("bookAuthor").value.trim(),
-    category:$("bookCategory").value.trim(), pages:Math.max(0,Number($("bookPages").value)||0),
-    status:$("bookStatus").value, rating:Number($("bookRating").value)
-  };
-  const index = data.books.findIndex(b => b.id === id);
-  if (index >= 0) data.books[index] = book; else data.books.push(book);
-  save(); $("bookDialog").close(); render();
-});
-
-$("bookGrid").addEventListener("click", event => {
-  const button = event.target.closest("button[data-action]");
-  if (!button) return;
-  const book = data.books.find(b => b.id === button.dataset.id);
-  if (!book) return;
-  if (button.dataset.action === "edit") openBookDialog(book);
-  if (button.dataset.action === "delete" && confirm(`“${book.title}” номыг устгах уу?`)) {
-    data.books = data.books.filter(b => b.id !== book.id);
-    data.notes = data.notes.filter(n => n.bookId !== book.id);
-    save(); render();
-  }
-});
-
-$("filters").addEventListener("click", event => {
-  const button = event.target.closest("[data-filter]");
-  if (!button) return;
-  activeFilter = button.dataset.filter;
-  document.querySelectorAll(".filter").forEach(b => b.classList.toggle("active", b === button));
-  render();
-});
-$("searchInput").addEventListener("input", render);
-
-$("saveNote").addEventListener("click", () => {
-  const bookId = $("journalBook").value;
-  const text = $("journalText").value.trim();
-  if (!bookId) return alert("Эхлээд номоо сонгоно уу.");
-  if (!text) return alert("Тэмдэглэлийн хэсэгт бичвэр оруулна уу.");
-  const book = data.books.find(b => b.id === bookId);
-  data.notes.push({
-    id: crypto.randomUUID ? crypto.randomUUID() : String(Date.now()),
-    bookId, bookTitle:book.title, title:$("journalTitle").value.trim(),
-    mood:$("journalMood").value.trim(), text, createdAt:new Date().toISOString()
-  });
-  $("journalTitle").value = ""; $("journalMood").value = ""; $("journalText").value = "";
-  save(); render();
-});
-$("notesList").addEventListener("click", event => {
-  const button = event.target.closest("[data-note-delete]");
-  if (!button) return;
-  if (confirm("Энэ тэмдэглэлийг устгах уу?")) {
-    data.notes = data.notes.filter(n => n.id !== button.dataset.noteDelete);
-    save(); render();
-  }
-});
-$("editGoal").addEventListener("click", () => {
-  const value = prompt("Жилийн унших номын зорилгоо оруулна уу:", data.goal);
-  if (value === null) return;
-  const goal = Number(value);
-  if (!Number.isInteger(goal) || goal < 1 || goal > 500) return alert("1–500 хооронд бүхэл тоо оруулна уу.");
-  data.goal = goal; save(); renderStats();
-});
-
-render();
+// Supabase холбох: доорх 2 утгыг өөрийн Project URL болон anon/public key-ээр солино.
+const SUPABASE_URL = "YOUR_SUPABASE_URL";
+const SUPABASE_ANON_KEY = "YOUR_SUPABASE_ANON_KEY";
+const configured = SUPABASE_URL.startsWith("https://") && !SUPABASE_URL.includes("YOUR_") && SUPABASE_ANON_KEY.length > 20 && !SUPABASE_ANON_KEY.includes("YOUR_");
+const db = configured ? window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY) : null;
+const $=id=>document.getElementById(id);
+let user=null,mode="login",sort="new",postId=null;
+let books=JSON.parse(localStorage.getItem("nomyn-books")||"[]");
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[c]));
+const date=s=>new Date(s).toLocaleDateString("mn-MN",{year:"numeric",month:"short",day:"numeric"});
+function toast(s){$("toast").textContent=s;$("toast").classList.add("show");setTimeout(()=>$("toast").classList.remove("show"),2600)}
+function needDB(){if(!db){alert("Нийтийн пост, сэтгэгдэл ажиллуулахын тулд README.md дээрх Supabase тохиргоог хийнэ үү.");return false}return true}
+function authUI(){$("authLabel").textContent=user?"Миний бүртгэл":"Нэвтрэх"}
+async function initAuth(){if(!db)return;let {data:{session}}=await db.auth.getSession();user=session?.user||null;authUI();db.auth.onAuthStateChange((_e,s)=>{user=s?.user||null;authUI();loadPosts()})}
+function authMode(m){mode=m;let up=m==="signup";$("authTitle").textContent=up?"Шинэ бүртгэл үүсгэх":"Тавтай морил!";$("authSubmit").textContent=up?"Бүртгүүлэх":"Нэвтрэх";$("nameField").hidden=!up;$("switchText").textContent=up?"Бүртгэлтэй юу?":"Шинэ хэрэглэгч үү?";$("switchAuth").textContent=up?"Нэвтрэх":"Бүртгүүлэх"}
+$("openAuth").onclick=()=>{if(!needDB())return;if(user){if(confirm("Бүртгэлээс гарах уу?"))db.auth.signOut();return}$("authDialog").showModal()};
+$("switchAuth").onclick=()=>authMode(mode==="login"?"signup":"login");
+$("authForm").onsubmit=async e=>{e.preventDefault();if(!needDB())return;let email=$("authEmail").value.trim(),password=$("authPassword").value;try{let r=mode==="signup"?await db.auth.signUp({email,password,options:{data:{display_name:$("authName").value.trim()||email.split("@")[0]}}}):await db.auth.signInWithPassword({email,password});if(r.error)throw r.error;if(mode==="signup"&&!r.data.session){$("authMessage").textContent="Бүртгэл үүслээ. И-мэйлээ баталгаажуулаад нэвтэрнэ үү."}else{$("authDialog").close();toast("Тавтай морил!");user=r.data.user;authUI();loadPosts()}}catch(err){$("authMessage").textContent=err.message}};
+function openPost(){if(!needDB())return;if(!user){$("authDialog").showModal();$("authMessage").textContent="Пост бичихийн тулд эхлээд нэвтэрнэ үү.";return}$("postForm").reset();$("postDialog").showModal()}
+$("writePost").onclick=openPost;$("promptWrite").onclick=openPost;
+$("postForm").onsubmit=async e=>{e.preventDefault();if(!user)return;let name=user.user_metadata?.display_name||user.email.split("@")[0];let {error}=await db.from("posts").insert({user_id:user.id,author_name:name,title:$("postTitle").value.trim(),book_title:$("postBook").value.trim(),rating:+$("postRating").value,content:$("postContent").value.trim(),image_url:$("postImage").value.trim()||null});if(error){$("postMessage").textContent=error.message;return}$("postDialog").close();toast("Пост нийтлэгдлээ!");loadPosts()};
+async function loadPosts(){if(!db){$("postFeed").innerHTML='<div class="empty">Нийтийн пост, сэтгэгдлийг идэвхжүүлэхийн тулд README.md дээрх Supabase тохиргоог хийнэ үү.</div>';return}let {data,error}=await db.from("posts").select("id,user_id,author_name,title,book_title,rating,content,image_url,created_at,comments(count)").order("created_at",{ascending:false});if(error){$("postFeed").innerHTML=`<div class="empty">${esc(error.message)}</div>`;return}if(sort==="top")data.sort((a,b)=>b.rating-a.rating);$("postCount").textContent=data.length+" пост";$("postFeed").innerHTML=data.length?data.map(p=>`<article class="post"><div class="author"><div class="avatar">${esc((p.author_name||"Н")[0].toUpperCase())}</div><div><b>${esc(p.author_name)}</b><small>${date(p.created_at)}</small></div>${p.book_title?`<span class="tag">📖 ${esc(p.book_title)}</span>`:""}</div><h3>${esc(p.title)}</h3>${p.rating?`<div class="stars">${"★".repeat(p.rating)}${"☆".repeat(5-p.rating)}</div>`:""}<div class="post-content">${esc(p.content)}</div>${p.image_url?`<img src="${esc(p.image_url)}" alt="Постын зураг" onerror="this.hidden=true">`:""}<div class="post-actions"><button data-comments="${p.id}">♡ Сэтгэгдэл (${p.comments?.[0]?.count||0})</button>${user?.id===p.user_id?`<button data-delete="${p.id}">Устгах</button>`:""}</div></article>`).join():'<div class="empty">Одоогоор пост алга. Анхны постыг чи бичээрэй. ♡</div>'}
+$("feedTabs").onclick=e=>{let b=e.target.closest("[data-sort]");if(!b)return;sort=b.dataset.sort;document.querySelectorAll(".tab").forEach(x=>x.classList.toggle("active",x===b));loadPosts()};
+$("postFeed").onclick=async e=>{let c=e.target.closest("[data-comments]"),d=e.target.closest("[data-delete]");if(c)openComments(c.dataset.comments);if(d&&confirm("Энэ постыг устгах уу?")){let {error}=await db.from("posts").delete().eq("id",d.dataset.delete);if(error)toast(error.message);else{toast("Пост устлаа");loadPosts()}}};
+async function openComments(id){if(!needDB())return;postId=id;let {data:p,error}=await db.from("posts").select("title,content").eq("id",id).single();if(error){toast(error.message);return}$("commentsPost").innerHTML=`<b>${esc(p.title)}</b><br>${esc(p.content)}`;$("commentsDialog").showModal();loadComments()}
+async function loadComments(){let {data,error}=await db.from("comments").select("author_name,content,created_at").eq("post_id",postId).order("created_at");$("commentsList").innerHTML=error?esc(error.message):data.length?data.map(c=>`<div class="comment"><b>${esc(c.author_name)}</b><p>${esc(c.content)}</p><small>${date(c.created_at)}</small></div>`).join():'<p class="soft">Одоогоор сэтгэгдэл алга. Эхнийхийг үлдээгээрэй.</p>'}
+$("commentForm").onsubmit=async e=>{e.preventDefault();if(!user){$("commentMessage").textContent="Сэтгэгдэл бичихийн тулд нэвтэрнэ үү.";return}let name=user.user_metadata?.display_name||user.email.split("@")[0];let {error}=await db.from("comments").insert({post_id:postId,user_id:user.id,author_name:name,content:$("commentText").value.trim()});if(error){$("commentMessage").textContent=error.message;return}$("commentText").value="";loadComments();loadPosts()};
+function renderBooks(){localStorage.setItem("nomyn-books",JSON.stringify(books));$("shelfTotal").textContent=books.length;$("shelfRead").textContent=books.filter(b=>b.status==="read").length;$("shelfWant").textContent=books.filter(b=>b.status==="want").length;$("shelfGrid").innerHTML=books.length?books.map(b=>`<article class="shelf-book"><div><small>${b.status==="read"?"УНШСАН":b.status==="reading"?"УНШИЖ БУЙ":"УНШИХ"}</small><h3>${esc(b.title)}</h3><p>${esc(b.author||"Зохиолч тодорхойгүй")}</p></div><button data-remove="${b.id}">Устгах ×</button></article>`).join():'<p class="empty">Номын тавиураа анхны номоороо эхлүүлээрэй. ♡</p>'}
+$("addBook").onclick=()=>$("bookDialog").showModal();$("bookForm").onsubmit=e=>{e.preventDefault();books.push({id:Date.now(),title:$("bookName").value.trim(),author:$("bookWriter").value.trim(),status:$("bookState").value});$("bookDialog").close();e.target.reset();renderBooks();toast("Ном нэмэгдлээ")};
+$("shelfGrid").onclick=e=>{let b=e.target.closest("[data-remove]");if(!b)return;books=books.filter(x=>String(x.id)!==b.dataset.remove);renderBooks()};
+document.querySelectorAll("[data-close]").forEach(b=>b.onclick=()=>$(b.dataset.close).close());
+$("mobileMenu").onclick=()=>document.querySelector("nav").classList.toggle("open");document.querySelectorAll("nav a").forEach(a=>a.onclick=()=>document.querySelector("nav").classList.remove("open"));
+authMode("login");renderBooks();initAuth().then(loadPosts);
